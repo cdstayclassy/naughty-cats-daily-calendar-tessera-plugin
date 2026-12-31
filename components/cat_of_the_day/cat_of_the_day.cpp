@@ -1,14 +1,15 @@
 // Cat of the Day on a Tessera screen. This file is all that knows Tessera: it makes the picture's memory, draws the toy
 // into it four times a second while its page is on the glass, and hands it the taps. The toy is toy.cpp, its pen draw.cpp.
 //
-// The screen draws, takes taps and runs this in one loop, so a picture is not drawn in one go. on_interval() records it,
-// and each pass of loop() paints strips for SLICE_MS at most. A strip is painted in the chip's own fast memory and then
+// The screen draws, takes taps and runs this in one loop, so a picture is not drawn in one go: each pass of
+// loop() paints strips for SLICE_MS at most, and only where something moved (picture.h). A strip is painted in the chip's own fast memory and then
 // copied to a picture in PSRAM that nobody sees yet; the last strip puts that picture on the glass in one step.
 #include "cat_of_the_day.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include "draw.h"
+#include "picture.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "lvgl_private.h"  // lv_image_cache_drop
@@ -16,9 +17,8 @@
 namespace esphome::cat_of_the_day {
 
 static const char *const TAG = "cat_of_the_day";
-static constexpr int STRIP_ROWS = 8;
-static constexpr size_t STRIP_BYTES = size_t(ART_W * MAX_SCALE) * STRIP_ROWS * 2;   // 10 KB
-static constexpr uint32_t SLICE_MS = 15;                  // then the screen gets its turn; a strip more may run over it
+static constexpr uint32_t PICTURE_MS = 250;              // four a second
+static constexpr uint32_t SLICE_MS = 18;                  // then the screen gets its turn; a strip more may run over it
 static constexpr size_t KEEP_FREE = 32 * 1024;            // of the chip's own memory, which Wi-Fi needs
 static void *work_memory, *fast_memory;                   // draw.cpp's lists in PSRAM, and its strip, while there is a tile
 static uint16_t *strip;                                   // in fast_memory, after draw.cpp's row
@@ -55,8 +55,8 @@ class CatTile : public tessera::Tile {
     timing_ = c.options["timing"] | true;
     // As large as fits in the shape of the toy's own screen, at most twice its size, in the middle.
     scale_ = std::min({c.width / float(ART_W), c.height / float(ART_H), MAX_SCALE});
-    width_ = int(ART_W * scale_), height_ = int(ART_H * scale_);
-    x_ = (c.width - width_) / 2, y_ = (c.height - height_) / 2;
+    view_.width = int(ART_W * scale_), view_.height = int(ART_H * scale_);
+    x_ = (c.width - view_.width) / 2, y_ = (c.height - view_.height) / 2;
     image_ = lv_image_create(c.parent);
     lv_obj_set_pos(image_, x_, y_);
     make();
@@ -68,84 +68,83 @@ class CatTile : public tessera::Tile {
     if (now - seen_ > 2000) frames_ = 0, hold_ = 0;                  // back on the glass: time it afresh
     seen_ = now;
     if (epoch) plugin_->toy().setToday(local_day(epoch));
-    if (!pixels_ && seen_ - dropped_ > 60000) make();     // an update that did not come to its end
+    if (!view_.front && seen_ - dropped_ > 60000) make();     // an update that did not come to its end
   }
-  bool seen(uint32_t now) const { return pixels_ && now - seen_ < 1500; }
+  bool seen(uint32_t now) const { return view_.front && now - seen_ < 1500; }
   uint32_t seen_at() const { return seen_; }
 
   void on_tap() override {
     const tessera::Point at = tessera::tap_point();
-    if (at.x >= 0 && pixels_) plugin_->toy().tap((at.x - x_) / scale_, (at.y - y_) / scale_);
+    if (at.x >= 0 && view_.front) plugin_->toy().tap((at.x - x_) / scale_, (at.y - y_) / scale_);
   }
   // Pets may follow each other at once: seven quick ones are a bite.
   bool tap_repeats() override { return true; }
 
-  // Records the picture as the toy is now; paint() then draws it.
-  void begin() {
+  // Records the picture as the toy is now; paint() then draws it. `again`: the last picture drawn was this tile's too.
+  void begin(bool again) {
     const uint32_t from = micros();
-    beginFrame(width_, height_, scale_);
+    if (!again) view_.fresh();
+    beginFrame(view_.width, view_.height, scale_);
     plugin_->toy().draw(timing_ ? note_ : nullptr);
-    row_ = 0;
+    view_.begin();
     spent_ = 0;
     held(from);
   }
   // Strips for SLICE_MS. True when the picture is done and on the glass.
   bool paint() {
     const uint32_t from = micros();
-    uint16_t *const to = back_ ? back_ : pixels_;
-    do {
-      const int rows = std::min(STRIP_ROWS, height_ - row_);
-      paintRows(row_, rows, strip);
-      memcpy(to + size_t(row_) * width_, strip, size_t(rows) * width_ * 2);
-      row_ += rows;
-    } while (row_ < height_ && micros() - from < SLICE_MS * 1000);
-    const bool done = row_ >= height_;
-    if (done) {
-      if (back_) {
-        std::swap(pixels_, back_);
-        lv_image_cache_drop(&picture_);
-        picture_.data = reinterpret_cast<const uint8_t *>(pixels_);
-      }
+    bool more;
+    while ((more = view_.strip(strip)) && micros() - from < SLICE_MS * 1000) {}
+    if (!more) {
+      lv_image_cache_drop(&picture_);
+      picture_.data = reinterpret_cast<const uint8_t *>(view_.front);
       lv_obj_remove_flag(image_, LV_OBJ_FLAG_HIDDEN);     // hidden until its first picture
-      lv_obj_invalidate(image_);
+      lv_area_t at;
+      lv_obj_get_coords(image_, &at);
+      view_.changed([&](int x0, int y0, int x1, int y1) {
+        lv_area_t box;
+        box.x1 = at.x1 + x0, box.y1 = at.y1 + y0, box.x2 = at.x1 + x1, box.y2 = at.y1 + y1;
+        lv_obj_invalidate_area(image_, &box);
+      });
     }
     held(from);
-    if (done) measure();
-    return done;
+    if (!more) measure();
+    return !more;
   }
 
   void drop() {
-    if (!pixels_) return;
+    if (!view_.front) return;
     lv_obj_add_flag(image_, LV_OBJ_FLAG_HIDDEN);
     lv_image_cache_drop(&picture_);
-    roomy::release(pixels_);
-    roomy::release(back_);
-    pixels_ = back_ = nullptr;
+    roomy::release(view_.front);
+    if (view_.back) roomy::release(view_.back);
+    view_.front = view_.back = nullptr;
     dropped_ = millis();
   }
 
  private:
   void make() {
-    const size_t bytes = size_t(width_) * height_ * 2;
-    if (width_ < 1 || height_ < 1 || !work_memory) return;
-    pixels_ = static_cast<uint16_t *>(roomy::allocate(bytes));
-    if (!pixels_) {
-      ESP_LOGE(TAG, "No memory for a picture of %d x %d", width_, height_);
+    const size_t bytes = size_t(view_.width) * view_.height * 2;
+    if (view_.width < 1 || view_.height < 1 || !work_memory) return;
+    view_.front = static_cast<uint16_t *>(roomy::allocate(bytes));
+    if (!view_.front) {
+      ESP_LOGE(TAG, "No memory for a picture of %d x %d", view_.width, view_.height);
       dropped_ = millis();
       return;
     }
-    back_ = static_cast<uint16_t *>(roomy::allocate(bytes));   // without it a half-drawn picture may show for a moment
-    std::fill_n(pixels_, size_t(width_) * height_, uint16_t(0));
+    view_.back = static_cast<uint16_t *>(roomy::allocate(bytes));   // without it a half-drawn picture may show for a moment
+    std::fill_n(view_.front, size_t(view_.width) * view_.height, uint16_t(0));
     picture_.header.magic = LV_IMAGE_HEADER_MAGIC;
     picture_.header.cf = LV_COLOR_FORMAT_RGB565;
-    picture_.header.w = width_;
-    picture_.header.h = height_;
-    picture_.header.stride = width_ * 2;
+    picture_.header.w = view_.width;
+    picture_.header.h = view_.height;
+    picture_.header.stride = view_.width * 2;
     picture_.data_size = bytes;
-    picture_.data = reinterpret_cast<const uint8_t *>(pixels_);
+    picture_.data = reinterpret_cast<const uint8_t *>(view_.front);
     lv_image_set_src(image_, &picture_);
+    view_.fresh();
     lv_obj_add_flag(image_, LV_OBJ_FLAG_HIDDEN);
-    ESP_LOGI(TAG, "Picture %d x %d%s", width_, height_, back_ ? "" : ", no memory for a second one");
+    ESP_LOGI(TAG, "Picture %d x %d%s", view_.width, view_.height, view_.back ? "" : ", no memory for a second one");
   }
 
   // What this test is for: how much time a picture takes in all, the longest it held the screen's loop in one go, and how
@@ -168,8 +167,8 @@ class CatTile : public tessera::Tile {
   CatOfTheDay *plugin_;
   lv_obj_t *image_{};
   lv_image_dsc_t picture_{};
-  uint16_t *pixels_{}, *back_{};                          // on the glass, and being drawn
-  int width_ = 0, height_ = 0, x_ = 0, y_ = 0, row_ = 0, frames_ = 0;
+  Picture view_;
+  int x_ = 0, y_ = 0, frames_ = 0;
   float scale_ = 1, sum_ = 0, spent_ = 0, hold_ = 0;
   uint32_t seen_ = 0, dropped_ = 0, since_ = 0;
   bool timing_ = true;
@@ -197,6 +196,7 @@ void CatOfTheDay::enter(CatTile *tile) {
 
 void CatOfTheDay::leave(CatTile *tile) {
   if (painting_ == tile) painting_ = nullptr;
+  if (drawn_ == tile) drawn_ = nullptr;
   tiles_.erase(std::remove(tiles_.begin(), tiles_.end(), tile), tiles_.end());
   if (tiles_.empty()) let_go();
 }
@@ -209,26 +209,31 @@ void CatOfTheDay::let_go() {
   strip = nullptr;
 }
 
-void CatOfTheDay::on_interval(uint32_t now) {
-  if (dark_ || painting_) return;                         // a picture that is late is finished first
+// Its own time, not Tessera's beat of 250 ms: a picture that is a little late would miss that and wait for the next.
+void CatOfTheDay::loop() {
+  if (painting_) {
+    if (painting_->paint()) painting_ = nullptr;
+  } else if (millis() - last_ >= PICTURE_MS) {
+    start(millis());
+  }
+}
+
+void CatOfTheDay::start(uint32_t now) {
+  const uint32_t late = now - last_;
+  last_ = late < 2 * PICTURE_MS ? last_ + PICTURE_MS : now;   // four a second on average, without catching up in a rush
+  if (dark_ || !work_memory) return;
   // A tile takes the whole page, so one is on the glass: the one that heard its tick last.
   CatTile *front = nullptr;
   for (CatTile *tile : tiles_)
     if (tile->seen(now) && (!front || int32_t(tile->seen_at() - front->seen_at()) > 0)) front = tile;
-  const float dt = std::min((now - last_) / 1000.0f, 0.5f);
-  last_ = now;
-  if (!front || !work_memory) return;
-  toy_.tick(dt);
-  front->begin();
-  painting_ = front;
-}
-
-void CatOfTheDay::loop() {
-  if (painting_ && painting_->paint()) painting_ = nullptr;
+  if (!front) return;
+  toy_.tick(std::min(late / 1000.0f, 0.5f));
+  front->begin(front == drawn_);
+  painting_ = drawn_ = front;
 }
 
 void CatOfTheDay::before_update() {
-  painting_ = nullptr;
+  painting_ = drawn_ = nullptr;
   for (CatTile *tile : tiles_) tile->drop();
 }
 

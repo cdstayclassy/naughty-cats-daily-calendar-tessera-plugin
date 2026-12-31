@@ -12,8 +12,7 @@ class CatOfTheDay : public Component, public tessera::Plugin {
  public:
   void setup() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
-  void on_interval(uint32_t now) override;                // every 250 ms: the toy moves and a new picture begins
-  void loop() override;                                   // a few strips of it at a time, until it is done
+  void loop() override;                                   // begins a picture every 250 ms, then a few strips at a time
   void on_standby(bool dark) override { dark_ = dark; }
   void before_update() override;
 
@@ -23,10 +22,11 @@ class CatOfTheDay : public Component, public tessera::Plugin {
 
  private:
   void let_go();
+  void start(uint32_t now);
 
   Toy toy_;
   tessera::List<CatTile *> tiles_;
-  CatTile *painting_{};                                   // whose picture is being drawn
+  CatTile *painting_{}, *drawn_{};                        // whose picture is being drawn, and whose was last
   uint32_t last_ = 0;
   bool dark_ = false;
 };

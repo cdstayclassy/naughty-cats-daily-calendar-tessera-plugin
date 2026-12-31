@@ -57,7 +57,14 @@ size_t workBytes();                                       // the memory a frame 
 size_t rowBytes();                                        // and a little that every pixel passes through: fast memory
 void useWork(void *memory, void *row);                    // give it that much, or nullptr to take it away
 void beginFrame(int width, int height, float scale);      // the picture's pixels, and pixels per art unit
-void paintRows(int y0, int rows, uint16_t *out);          // rows of the recorded picture, RGB565, native byte order
+struct Span {                                             // pixels of a row, inclusive
+  int16_t x0 = 32767, x1 = -1;
+  bool empty() const { return x1 < x0; }
+  void add(int a, int b) { if (a < x0) x0 = a; if (b > x1) x1 = b; }
+};
+void changes(Span *strips, int rows);                     // per `rows` rows, where this frame differs from the one before it
+// Rows y0.. of the recorded picture, from x0 to x1. `out` is that many whole rows; RGB565, native byte order.
+void paintRows(int y0, int rows, int x0, int x1, uint16_t *out);
 struct DrawStats { int cmds, pts, shapes; bool overflow; };
 DrawStats drawStats();
 

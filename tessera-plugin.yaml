@@ -1,6 +1,6 @@
 # Naughty Cats Daily Calendar, first test version: the box, one antic and petting. It runs on the screen alone: no entity, no fetch.
 id: cat_of_the_day
-version: 0.1.1
+version: 0.1.2
 api: "0.39"
 icon: cat
 maintainer: cdstayclassy
@@ -18,7 +18,7 @@ tiles:
     icon: cat
     sizes: { full: true }
     # The tile's own objects. Beside this: two pictures (up to 600 KB each) and the drawing
-    # lists (about 65 KB) in PSRAM, and a strip of 13 KB in the chip where there is room.
+    # lists (about 110 KB) in PSRAM, and a strip of 13 KB in the chip where there is room.
     memory: 1000
     example: tile_example
     options:

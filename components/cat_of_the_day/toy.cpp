@@ -1,4 +1,5 @@
-// The art here is the toy's own, unchanged: firmware/CatOfTheDay/toy.cpp. To add an antic, copy its function from there.
+// The cat and the cup are the toy's own, unchanged: firmware/CatOfTheDay/toy.cpp. The box moves slower than there, for
+// four pictures a second instead of 25, and its rays stand still, so only the box is drawn again. To add an antic, copy its function from there.
 #include "toy.h"
 #include "draw.h"
 #include <stdio.h>
@@ -135,7 +136,7 @@ static void cup(float t, const Coat &c) {
 
 /* ---------- Today's cat ---------- */
 static const char *CUP_SAYS[3] = {"The cup was looking at me funny.", "Gravity still works. You are welcome.", "It was my cup. Now it is my floor cup."};
-static const float CUP_SECONDS = 9;
+static const float CUP_SECONDS = 9, OPENING = 1.6;
 struct Rng {
   uint32_t s;
   uint32_t next() { s += 0x6D2B79F5u; uint32_t t = (s ^ s >> 15) * (1 | s); t = (t + (t ^ t >> 7) * (61 | t)) ^ t; return t ^ t >> 14; }
@@ -178,15 +179,15 @@ static void caption(const Cat &c, const char *say) {
 }
 static void boxScreen(const Toy &z, float t) {
   rect(0, 0, 320, 240, rgb(0xf7a8b8));
-  for (int i = 0; i < 9; i++) { float C = cosf(i * .7f + t * .12f), S = sinf(i * .7f + t * .12f); put(rgb(0xf9bac7), L(26, 160, 150, 160 + C * 150, 150 + S * 150, 160 + C * 300, 150 + S * 300)); }
+  for (int i = 0; i < 9; i++) { float C = cosf(i * .7f), S = sinf(i * .7f); put(rgb(0xf9bac7), L(26, 160, 150, 160 + C * 150, 150 + S * 150, 160 + C * 300, 150 + S * 300)); }
   if (z.today) { char d[24]; dateLabel(z.today, d, 12); strcat(d, ", today"); text(d, 160, 26, F17, INK, CENTER); }
-  float o = z.opened ? z.clock - z.opened : 0, wig = o ? 0 : fmodf(t, 2.6f) < .6f ? sinf(t * 38) * .045f : 0, pk = o ? 0 : fmaxf(0, sinf(t * 1.1f)) * 17;
+  float o = z.opened ? z.clock - z.opened : 0, u = fmodf(t, 4), wig = !z.opened && u < 1.6f ? sinf(u * TAU * 1.25f) * .05f : 0, pk = o ? 0 : fmaxf(0, sinf(t * 1.1f)) * 17;
   put(0x22000000, E(160, 206, 86, 8));
   at(160, 204, 1, 1, wig, [&] {
     const Coat &c = z.cat.coat; blob(rgb(0x8f5a2c), B(-64, -88, 128, 20));
-    if (z.opened) { O w; w.eyes = WIDE; head(0, -70 - sinf(clampf(o / .35f) * 1.57f) * 34, 1.3, c, w); }
+    if (z.opened) { O w; w.eyes = WIDE; head(0, -70 - ease(clampf((o - .2f) / .9f)) * 34, 1.3, c, w); }
     else blob(limb(c), T(-24, -80, -20, -76 - pk * 1.5f, -4, -80), T(24, -80, 20, -76 - pk * 1.5f, 4, -80));
-    float a = z.opened ? clampf(o / .2f) : .12f;
+    float a = z.opened ? mix(.12f, 1, ease(clampf(o / .7f))) : .12f;
     for (int k = -1; k < 2; k += 2) blob(rgb(0xe8bd7c), T(k * 64, -86, 0, -86, k * mix(4, 84, a), mix(-90, -112, a), k * mix(66, 112, a), mix(-90, -88, a)));
     blob(rgb(0xd39a57), B(-66, -84, 132, 84, 3)); put(rgb(0xe8bd7c), B(-10, -84, 20, 84));
     blob(CREAM, B(-48, -54, 96, 30, 3)); text("LIVE CAT", 0, -34, F17, rgb(0xc22550), CENTER);
@@ -200,7 +201,7 @@ void Toy::setToday(int32_t date) { if (date == today) return; today = date; cat 
 void Toy::closeBox() { show(*this, true); }
 void Toy::tick(float dt) {
   clock += dt;
-  if (boxed && opened && clock - opened > 1) show(*this, false);
+  if (boxed && opened && clock - opened > OPENING) show(*this, false);
   else if (clock > 3600 && clock - bite > 5 && !nh && !opened) { clock = t0 = 1; npet = 0; }   // keep float time precise
 }
 void Toy::tap(float x, float y) {
