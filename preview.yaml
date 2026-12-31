@@ -1,0 +1,4 @@
+tiles:
+  - tile: toy
+    name: Naughty Cats Daily Calendar
+    options: { timing: false }

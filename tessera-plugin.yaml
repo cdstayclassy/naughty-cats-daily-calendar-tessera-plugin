@@ -1,0 +1,24 @@
+# Naughty Cats Daily Calendar, first test version: the box, one antic and petting. It runs on the screen alone: no entity, no fetch.
+id: cat_of_the_day
+version: 0.1.0
+api: "0.39"
+icon: cat
+maintainer: cdstayclassy
+license: MIT
+stage: beta
+topics: [fun]
+requires:
+  esphome: 2026.7.0
+boards: [waveshare7b]
+flash_kb: 60
+
+tiles:
+  - id: toy
+    name: tile_name
+    icon: cat
+    sizes: { full: true }
+    # The tile's own objects. Its picture (up to 600 KB) and drawing lists (about 75 KB) are PSRAM beside this.
+    memory: 1000
+    example: tile_example
+    options:
+      - { id: timing, kind: toggle, label: timing, hint: timing_hint, default: true }

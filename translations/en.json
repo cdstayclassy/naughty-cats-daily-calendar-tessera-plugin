@@ -1,0 +1,12 @@
+{
+  "_meta": { "name": "English" },
+  "screen": { "name": "Naughty Cats Daily Calendar" },
+  "app": {
+    "name": "Naughty Cats Daily Calendar",
+    "summary": "A new silly cat every day, in a box. Open it, watch it, pet it.",
+    "tile_name": "Naughty Cats Daily Calendar",
+    "tile_example": "A cat in a box",
+    "timing": "Show drawing time",
+    "timing_hint": "A small line in the corner: how long each picture takes to draw, and how many come a second."
+  }
+}
