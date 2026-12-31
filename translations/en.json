@@ -3,7 +3,7 @@
   "screen": { "name": "Naughty Cats Daily Calendar" },
   "app": {
     "name": "Naughty Cats Daily Calendar",
-    "summary": "A new silly cat every day, in a box. Open it, watch it, pet it.",
+    "summary": "A new silly cat every day, in a box. Open it, pet it, and keep it in your Cat-alog.",
     "tile_name": "Naughty Cats Daily Calendar",
     "tile_example": "A cat in a box",
     "timing": "Show drawing time",

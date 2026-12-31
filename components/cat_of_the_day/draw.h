@@ -14,7 +14,7 @@ constexpr Color rgb(uint32_t c) { return 0xFF000000u | c; }
 
 struct Glyph { uint32_t off; uint16_t adv; uint8_t w, h; int8_t x, y; };   // adv in 1/16 px
 struct Font { const Glyph *g; const uint8_t *bits; };     // ASCII 32..126, 4 bits per pixel
-extern const Font F13, F15, F16, F17, F22, F27;
+extern const Font F10, F11, F12, F13, F13B, F15, F16, F17, F22, F27, F40;
 
 struct ShapeData {
   enum Kind : uint8_t { ELLIPSE, POLY, LINE, RRECT } kind;
@@ -39,6 +39,7 @@ void putN(Color c, const Shape *s, int n, float grow = 0);
 void blobN(Color c, const Shape *s, int n);               // same, with an ink outline
 template <class... S> void put(Color c, S... s) { const Shape a[] = {s...}; putN(c, a, sizeof...(S)); }
 template <class... S> void blob(Color c, S... s) { const Shape a[] = {s...}; blobN(c, a, sizeof...(S)); }
+void ring(Color c, float x, float y, float r, float w);
 void rect(float x, float y, float w, float h, Color c);   // straight, not turned by at()
 
 void beginClip(Shape convex);

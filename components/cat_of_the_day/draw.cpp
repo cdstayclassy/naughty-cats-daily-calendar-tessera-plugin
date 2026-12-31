@@ -147,6 +147,10 @@ static int commit(int first, Color c, bool keep = false) {
 }
 void putN(Color c, const Shape *s, int n, float g) { for (int i = 0; i < n; i++) { int f = np; outline(*s[i], g); commit(f, c); } }
 void blobN(Color c, const Shape *s, int n) { putN(INK_, s, n, 1.7f); putN(c, s, n, 0); }
+void ring(Color c, float x, float y, float r, float w) {
+  int f = np; ellipse(x, y, r + w / 2, r + w / 2, 0); pt(x + r + w / 2, y);
+  pt(x + r - w / 2, y); ellipse(x, y, r - w / 2, r - w / 2, 0, -1); pt(x + r - w / 2, y); commit(f, c);
+}
 void rect(float ax, float ay, float aw, float ah, Color c) {
   if (nc >= MAX_CMDS) { over = true; return; }
   int x = lrintf(ax * K), y = lrintf(ay * K), x1 = lrintf((ax + aw) * K) - 1, y1 = lrintf((ay + ah) * K) - 1; if (x < 0) x = 0; if (y < 0) y = 0; if (x1 >= W) x1 = W - 1; if (y1 >= H) y1 = H - 1;

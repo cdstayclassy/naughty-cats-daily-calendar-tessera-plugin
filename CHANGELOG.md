@@ -1,3 +1,9 @@
+## 0.2.0
+
+- All 60 antics, 11 of them rare. Each day has its own cat.
+- The Cat-alog: a calendar of the cats you found, up to 512 days back. It outlives a restart.
+- The button in the corner opens the Cat-alog. It no longer puts the cat back in the box.
+
 ## 0.1.2
 
 - Draws only what moved since the last picture, and works out shapes in fewer steps.

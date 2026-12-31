@@ -1,14 +1,15 @@
 # Naughty Cats Daily Calendar (Tessera Plugin)
 
-A cat in a box, for a whole page of a Tessera screen. This is a first test version for the Waveshare
-ESP32-S3-Touch-LCD-7B: the box, one antic (the cup) and petting, at 4 pictures a second.
+A cat in a box, for a whole page of a Tessera screen: a new cat every day, 60 things it can be up to, and a calendar of
+the cats you found. Made for the Waveshare ESP32-S3-Touch-LCD-7B, at 4 pictures a second.
 
-- **Tap the box** to open it. A new cat comes at midnight.
+- **Tap the box** to open it. A new cat comes at midnight. One day in twelve is a rare one.
 - **Tap the cat** to pet it. Seven quick pets and it bites.
-- **Tap the small box** in the corner to put the cat back.
+- **Tap the button in the corner** for the Cat-alog, the calendar. The arrows go to older and newer days. Tap a cat to see
+  it again. A day whose box was never opened stays a question mark.
 
+The last 512 days are kept on the screen itself and outlive a restart.
 The line in the corner says how long a picture takes to draw. Switch it off with **Show drawing time**.
-After a restart the box is closed again.
 
 ## Set up
 

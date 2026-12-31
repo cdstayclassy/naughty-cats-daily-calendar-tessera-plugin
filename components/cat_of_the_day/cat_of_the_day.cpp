@@ -1,9 +1,9 @@
 // Cat of the Day on a Tessera screen. This file is all that knows Tessera: it makes the picture's memory, draws the toy
 // into it four times a second while its page is on the glass, and hands it the taps. The toy is toy.cpp, its pen draw.cpp.
 //
-// The screen draws, takes taps and runs this in one loop, so a picture is not drawn in one go: each pass of
-// loop() paints strips for SLICE_MS at most, and only where something moved (picture.h). A strip is painted in the chip's own fast memory and then
-// copied to a picture in PSRAM that nobody sees yet; the last strip puts that picture on the glass in one step.
+// The screen draws, takes taps and runs this in one loop, so a picture is not drawn in one go: each pass of loop() paints
+// strips for SLICE_MS at most, and only where something moved (picture.h). A strip is painted in the chip's own fast memory
+// and then copied to a picture in PSRAM that nobody sees yet; the last strip puts that picture on the glass in one step.
 #include "cat_of_the_day.h"
 #include <algorithm>
 #include <cstdio>
@@ -177,6 +177,24 @@ class CatTile : public tessera::Tile {
 
 void CatOfTheDay::setup() {
   add_tile("toy", [this]() { return new CatTile(this); });
+#ifndef USE_HOST                                          // the preview starts every picture with a closed box
+  kept_ = global_preferences->make_preference<Kept>(fnv1_hash("cat_of_the_day.found"), true);
+  Kept kept;
+  if (kept_.load(&kept) && kept.today > 0) {
+    memcpy(toy_.found, kept.found, sizeof kept.found);
+    toy_.start(kept.today);                               // the last day it knew, until the time comes in
+  }
+#endif
+}
+
+// Once a day, and when a box is opened.
+void CatOfTheDay::remember() {
+  toy_.changed = false;
+#ifndef USE_HOST
+  Kept kept{toy_.today, {}};
+  memcpy(kept.found, toy_.found, sizeof kept.found);
+  if (!kept_.save(&kept)) ESP_LOGW(TAG, "Could not save the opened days");
+#endif
 }
 
 void CatOfTheDay::enter(CatTile *tile) {
@@ -211,6 +229,7 @@ void CatOfTheDay::let_go() {
 
 // Its own time, not Tessera's beat of 250 ms: a picture that is a little late would miss that and wait for the next.
 void CatOfTheDay::loop() {
+  if (toy_.changed && toy_.today) remember();
   if (painting_) {
     if (painting_->paint()) painting_ = nullptr;
   } else if (millis() - last_ >= PICTURE_MS) {

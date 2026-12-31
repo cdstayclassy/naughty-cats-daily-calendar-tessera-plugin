@@ -1,6 +1,6 @@
-# Naughty Cats Daily Calendar, first test version: the box, one antic and petting. It runs on the screen alone: no entity, no fetch.
+# Naughty Cats Daily Calendar, the box, 60 antics, petting and the Cat-alog. It runs on the screen alone: no entity, no fetch.
 id: cat_of_the_day
-version: 0.1.2
+version: 0.2.0
 api: "0.39"
 icon: cat
 maintainer: cdstayclassy
@@ -10,7 +10,7 @@ topics: [fun]
 requires:
   esphome: 2026.7.0
 boards: [waveshare7b]
-flash_kb: 60
+flash_kb: 210
 
 tiles:
   - id: toy

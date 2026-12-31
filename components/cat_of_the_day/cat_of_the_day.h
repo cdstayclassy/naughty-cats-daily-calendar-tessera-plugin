@@ -1,6 +1,7 @@
 #pragma once
 #include "esphome/components/smart_display/plugin_api.h"
 #include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
 #include "toy.h"
 
 namespace esphome::cat_of_the_day {
@@ -21,10 +22,13 @@ class CatOfTheDay : public Component, public tessera::Plugin {
   void leave(CatTile *tile);
 
  private:
+  struct Kept { int32_t today; uint8_t found[sizeof(Toy::found)]; };   // outlives a restart
+  void remember();
   void let_go();
   void start(uint32_t now);
 
   Toy toy_;
+  ESPPreferenceObject kept_;
   tessera::List<CatTile *> tiles_;
   CatTile *painting_{}, *drawn_{};                        // whose picture is being drawn, and whose was last
   uint32_t last_ = 0;
