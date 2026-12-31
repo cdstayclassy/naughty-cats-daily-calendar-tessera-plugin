@@ -19,8 +19,10 @@ struct Cmd {
   const Font *font;
 };
 static const int MAX_CMDS = 440, MAX_PTS = 6000, MAX_SHAPES = 320, MAX_W = int(ART_W * MAX_SCALE);
-struct Work { Cmd cmds[MAX_CMDS]; P16 pts[MAX_PTS]; ShapeData shapes[MAX_SHAPES]; int16_t part[MAX_W + 2], step[MAX_W + 2]; };
+struct Work { Cmd cmds[MAX_CMDS]; P16 pts[MAX_PTS]; ShapeData shapes[MAX_SHAPES]; };
+struct Row { int16_t part[MAX_W + 2], step[MAX_W + 2]; };
 static Work *work;
+static Row *row_;
 static int nc, np, ns, clipAt, W, H;
 static float K;                                            // pixels per art unit
 static bool over;
@@ -30,7 +32,12 @@ static M ms[8]; static int mt;
 
 static inline uint16_t to565(Color c) { return ((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x1F); }
 size_t workBytes() { return sizeof(Work); }
-void useWork(void *memory) { work = static_cast<Work *>(memory); if (work) memset(work, 0, sizeof(Work)); }
+size_t rowBytes() { return sizeof(Row); }
+void useWork(void *memory, void *row) {
+  work = static_cast<Work *>(memory); row_ = static_cast<Row *>(row); nc = np = ns = 0;
+  if (work) memset(work, 0, sizeof(Work));
+  if (row_) memset(row_, 0, sizeof(Row));
+}
 void beginFrame(int width, int height, float scale) {
   W = width > MAX_W ? MAX_W : width; H = height; K = scale; nc = np = ns = 0; clipAt = -1; over = false; mt = 0; ms[0] = {K, 0, 0, K, 0, 0};
 }
@@ -183,7 +190,7 @@ static int crossings(const Cmd &k, int Y, int *xs, int8_t *ws) {
   return n;
 }
 static void fill(const Cmd &k, int y0, int y1, uint16_t *out) {
-  int16_t *const part = work->part, *const step = work->step;
+  int16_t *const part = row_->part, *const step = row_->step;
   const Cmd *cl = k.clip >= 0 ? &work->cmds[k.clip] : nullptr;
   int xs[32], cx[32]; int8_t ws[32], cw[32];
   int a = k.y0 > y0 ? k.y0 : y0, b = k.y1 < y1 ? k.y1 : y1;
@@ -219,11 +226,11 @@ static inline int ink(const Glyph &g, const uint8_t *bits, int x, int y) {
   if (x < 0 || y < 0 || x >= g.w || y >= g.h) return 0;
   int o = y * g.w + x; return o & 1 ? bits[o >> 1] & 15 : bits[o >> 1] >> 4;
 }
-static void glyph(const Cmd &k, uint16_t *out) {
+static void glyph(const Cmd &k, int y0, int y1, uint16_t *out) {
   const Glyph &g = k.font->g[k.first]; const uint8_t *bits = k.font->bits + g.off;
   const int w = k.x1 - k.x0 + 1, h = k.y1 - k.y0 + 1, dx = g.w * 256 / w, dy = g.h * 256 / h;
-  for (int y = k.y0 < 0 ? 0 : k.y0; y <= k.y1 && y < H; y++) {
-    const int v = (y - k.y0) * dy + dy / 2 - 128, gy = v >> 8, fy = v & 255; uint16_t *r = out + y * W;
+  for (int y = k.y0 < y0 ? y0 : k.y0; y <= k.y1 && y <= y1; y++) {
+    const int v = (y - k.y0) * dy + dy / 2 - 128, gy = v >> 8, fy = v & 255; uint16_t *r = out + (y - y0) * W;
     for (int x = k.x0 < 0 ? 0 : k.x0; x <= k.x1 && x < W; x++) {
       const int u = (x - k.x0) * dx + dx / 2 - 128, gx = u >> 8, fx = u & 255;
       const int top = ink(g, bits, gx, gy) * (256 - fx) + ink(g, bits, gx + 1, gy) * fx, low = ink(g, bits, gx, gy + 1) * (256 - fx) + ink(g, bits, gx + 1, gy + 1) * fx;
@@ -232,13 +239,14 @@ static void glyph(const Cmd &k, uint16_t *out) {
     }
   }
 }
-void paint(uint16_t *out) {
-  if (!work) return;
+void paintRows(int y0, int rows, uint16_t *out) {
+  if (!work || !row_) return;
+  const int y1 = (y0 + rows > H ? H : y0 + rows) - 1;
   for (int i = 0; i < nc; i++) {
-    const Cmd &k = work->cmds[i]; if (!k.alpha) continue;
-    if (k.kind == Cmd::FILL) fill(k, 0, H - 1, out);
-    else if (k.kind == Cmd::GLYPH) glyph(k, out);
-    else for (int y = k.y0; y <= k.y1; y++) { uint16_t *r = out + y * W; for (int x = k.x0; x <= k.x1; x++) r[x] = k.color; }
+    const Cmd &k = work->cmds[i]; if (!k.alpha || k.y1 < y0 || k.y0 > y1) continue;
+    if (k.kind == Cmd::FILL) fill(k, y0, y1, out);
+    else if (k.kind == Cmd::GLYPH) glyph(k, y0, y1, out);
+    else for (int y = k.y0 < y0 ? y0 : k.y0; y <= k.y1 && y <= y1; y++) { uint16_t *r = out + (y - y0) * W; for (int x = k.x0; x <= k.x1; x++) r[x] = k.color; }
   }
 }
 

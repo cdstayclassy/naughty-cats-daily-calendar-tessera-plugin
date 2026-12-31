@@ -53,10 +53,11 @@ enum Align : uint8_t { LEFT, CENTER };
 float textWidth(const char *s, const Font &f, int len = -1);
 void text(const char *s, float x, float y, const Font &f, Color c, Align a = LEFT, int len = -1);
 
-size_t workBytes();                                       // the memory a frame is worked out in
-void useWork(void *memory);                               // give it that much, or nullptr to take it away
+size_t workBytes();                                       // the memory a frame is recorded in
+size_t rowBytes();                                        // and a little that every pixel passes through: fast memory
+void useWork(void *memory, void *row);                    // give it that much, or nullptr to take it away
 void beginFrame(int width, int height, float scale);      // the picture's pixels, and pixels per art unit
-void paint(uint16_t *out);                                // the whole picture, RGB565, native byte order
+void paintRows(int y0, int rows, uint16_t *out);          // rows of the recorded picture, RGB565, native byte order
 struct DrawStats { int cmds, pts, shapes; bool overflow; };
 DrawStats drawStats();
 
